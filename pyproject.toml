@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mmir"
+version = "0.2.0"
+description = "Production multimodal IR over PubMed Central papers and NIH chest X-rays."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "MMIR" }]
+dependencies = [
+    # Numerics + ML
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "scikit-learn>=1.3",
+    "rank-bm25>=0.2.2",
+    "nltk>=3.8",
+    "sentence-transformers>=3.0",
+    "torch>=2.1",
+    "faiss-cpu>=1.7",
+    "pillow>=10.0",
+    # Config + schemas
+    "pydantic>=2.5",
+    "pydantic-settings>=2.1",
+    # Async + transports
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "joblib>=1.3",
+    "streamlit>=1.30",
+    # Production
+    "qdrant-client>=1.7",
+    "redis>=5.0",
+    "prometheus-client>=0.19",
+    "anthropic>=0.30",
+    "kagglehub>=0.2",
+    # Domain (medical) CLIP — BiomedCLIP ships through open_clip, not sentence-transformers.
+    "open-clip-torch>=2.24",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.26",
+    "fakeredis>=2.20",
+]
+
+[project.scripts]
+mmir = "mmir.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mmir*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
+asyncio_mode = "auto"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]

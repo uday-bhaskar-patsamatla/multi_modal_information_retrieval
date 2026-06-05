@@ -1,0 +1,126 @@
+services:
+  # Streamlit chat UI — http://localhost:8501
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mmir:latest
+    container_name: mmir-ui
+    command: ["mmir", "ui", "--host", "0.0.0.0", "--port", "8501"]
+    ports: ["8501:8501"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./data/cache:/app/data/cache:ro
+      - ./nih_data:/app/nih_data:ro
+    environment:
+      MMIR_CACHE_DIR: /app/data/cache
+      MMIR_NIH_ROOT: /app/nih_data
+      MMIR_REDIS_URL: redis://redis:6379/0
+      MMIR_VECTOR_STORE: ${MMIR_VECTOR_STORE:-faiss}
+      MMIR_QDRANT_URL: http://qdrant:6333
+      MMIR_ANTHROPIC_API_KEY: ${MMIR_ANTHROPIC_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # FastAPI HTTP API — http://localhost:8000
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mmir:latest
+    container_name: mmir-api
+    command: ["mmir", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["8000:8000"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./data/cache:/app/data/cache:ro
+      - ./nih_data:/app/nih_data:ro
+    environment:
+      MMIR_CACHE_DIR: /app/data/cache
+      MMIR_NIH_ROOT: /app/nih_data
+      MMIR_REDIS_URL: redis://redis:6379/0
+      MMIR_VECTOR_STORE: ${MMIR_VECTOR_STORE:-faiss}
+      MMIR_QDRANT_URL: http://qdrant:6333
+      MMIR_ANTHROPIC_API_KEY: ${MMIR_ANTHROPIC_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Query + result cache. Cuts repeat-query latency to near-zero.
+  redis:
+    image: redis:7-alpine
+    container_name: mmir-redis
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # Vector database. Only used when MMIR_VECTOR_STORE=qdrant.
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: mmir-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  # Prometheus metrics scraper.
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: mmir-prometheus
+    profiles: ["telemetry"]
+    ports: ["9090:9090"]
+    volumes:
+      - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    restart: unless-stopped
+
+  # Grafana for dashboards.
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: mmir-grafana
+    profiles: ["telemetry"]
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Editor"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+  # One-shot index builder. Gated behind a profile so it doesn't run by default.
+  build:
+    image: mmir:latest
+    container_name: mmir-build
+    profiles: ["build"]
+    command: ["python", "-m", "mmir.build"]
+    volumes:
+      - ./data/cache:/app/data/cache
+      - ./pmc_data:/app/pmc_data:ro
+      - ./nih_data:/app/nih_data:ro
+    environment:
+      MMIR_CACHE_DIR: /app/data/cache
+      MMIR_PROJECT_ROOT: /app
+      MMIR_NIH_ROOT: /app/nih_data
+      MMIR_QDRANT_URL: http://qdrant:6333
+      MMIR_VECTOR_STORE: ${MMIR_VECTOR_STORE:-faiss}
+
+volumes:
+  qdrant_data:

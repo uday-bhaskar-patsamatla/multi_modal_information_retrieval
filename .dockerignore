@@ -1,0 +1,39 @@
+# Source tree hygiene — keep the build context small.
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.venv
+venv
+
+# Data and corpora — mounted as volumes, never baked in.
+pmc_data/
+nih_data/
+archive/
+archive.zip
+data/cache/
+data/images/
+
+# Notebook outputs / large HTML export
+MMIR_Assignment.ipynb
+MMIR_Assignment.html
+Assignment*.docx
+Assignment*.ipynb
+
+# Tooling / VCS / IDE / OS
+.git
+.gitignore
+.github
+.vscode
+.idea
+.DS_Store
+*.log
+
+# Tests are not needed in the runtime image (run them in CI before building).
+tests/
+
+# CLAUDE memory files (local only)
+CLAUDE.md
+.claude/
